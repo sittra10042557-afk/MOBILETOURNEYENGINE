@@ -1,0 +1,15 @@
+name: Build Windows Engine
+on: [push]
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Compile EXE
+        run: g++ -O3 -static -pthread -std=c++17 main.cc -o MobileTourneyEngine-v9-win64.exe
+      - name: Upload EXE
+        uses: actions/upload-artifact@v4
+        with:
+          name: MobileTourneyEngine-Windows-x64
+          path: MobileTourneyEngine-v9-win64.exe
+          
