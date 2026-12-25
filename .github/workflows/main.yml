@@ -1,15 +1,23 @@
 name: Build Windows Engine
-on: [push]
+
+on:
+  push:
+    branches: [ "main" ]
+  workflow_dispatch:
+
 jobs:
   build:
     runs-on: windows-latest
+
     steps:
-      - uses: actions/checkout@v4
-      - name: Compile EXE
-        run: g++ -O3 -static -pthread -std=c++17 main.cc -o MobileTourneyEngine-v9-win64.exe
-      - name: Upload EXE
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Compile C++ Engine to Windows .exe
+        run: g++ -O3 -pthread -std=c++17 main.cc -o MobileTourneyEngine.exe -static
+
+      - name: Upload Windows Binary
         uses: actions/upload-artifact@v4
         with:
-          name: MobileTourneyEngine-Windows-x64
-          path: MobileTourneyEngine-v9-win64.exe
-          
+          name: MobileTourneyEngine-win64
+          path: MobileTourneyEngine.exe
