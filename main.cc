@@ -154,3 +154,5 @@ int evaluate(const Board& b) {
         while (rk) {
             int sq = rk.pop(), f = sq % 8, r = sq / 8; phase += 2;
             int fileBon = (wPF[f] == 0) ? ((bPF[f] == 0) ? 26 : 13) : 0;
+
+    
