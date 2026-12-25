@@ -154,5 +154,302 @@ int evaluate(const Board& b) {
         while (rk) {
             int sq = rk.pop(), f = sq % 8, r = sq / 8; phase += 2;
             int fileBon = (wPF[f] == 0) ? ((bPF[f] == 0) ? 26 : 13) : 0;
+            int mob = attacks::rook(Square(sq), occ).count() * 2 + (r == 6 ? 30 : 0) + fileBon;
+            mgW += mg_val[3] + mg_r[sq] + mob; egW += eg_val[3] + eg_r[sq] + mob * 2;
+            if (std::abs(f - (bK % 8)) <= 1) wAtt += 3;
+        }
+        Bitboard q = b.pieces(PieceType::QUEEN, Color::WHITE);
+        while (q) {
+            int sq = q.pop(), f = sq % 8, r = sq / 8; phase += 4;
+            int mob = attacks::queen(Square(sq), occ).count();
+            mgW += mg_val[4] + mg_q[sq] + mob; egW += eg_val[4] + eg_q[sq] + mob * 3;
+            if (std::abs(f - (bK % 8)) <= 3 && std::abs(r - (bK / 8)) <= 3) wAtt += 5;
+        }
+        int kf = wK % 8, kr = wK / 8, shield = 0;
+        if (kr <= 1) for (int ff = std::max(0, kf - 1); ff <= std::min(7, kf + 1); ff++) if (wp.check((kr + 1) * 8 + ff)) shield += 15;
+        mgW += mg_k[wK] + shield; egW += eg_k[wK];
+    };
 
-    
+    auto evalBlack = [&]() {
+        Bitboard p = bp;
+        while (p) {
+            int sq = p.pop(), f = sq % 8, r = sq / 8, idx = sq ^ 56;
+            mgB += mg_val[0] + mg_p[idx]; egB += eg_val[0] + eg_p[idx];
+            if (pawnDefended(b, sq, Color::BLACK)) { mgB += 8; egB += 12; }
+            if ((f == 0 || bPF[f - 1] == 0) && (f == 7 || bPF[f + 1] == 0)) { mgB -= 14; egB -= 20; }
+            bool passed = true;
+            for (int rr = r - 1; rr > 0; rr--) for (int ff = std::max(0, f - 1); ff <= std::min(7, f + 1); ff++) if (wp.check(rr * 8 + ff)) passed = false;
+            if (passed) {
+                int bon = passedBonus[7 - r] + ((r > 0 && !occ.check((r - 1) * 8 + f)) ? 22 : 0);
+                int myD = std::max(std::abs((bK % 8) - f), std::abs((bK / 8) - (r - 1)));
+                int opD = std::max(std::abs((wK % 8) - f), std::abs((wK / 8) - (r - 1)));
+                mgB += bon / 2; egB += bon + (opD - myD) * 8;
+            }
+        }
+        Bitboard n = b.pieces(PieceType::KNIGHT, Color::BLACK);
+        while (n) {
+            int sq = n.pop(), f = sq % 8, r = sq / 8, idx = sq ^ 56; phase += 1;
+            int mob = attacks::knight(Square(sq)).count() * 4;
+            int out = (r >= 2 && r <= 4 && pawnDefended(b, sq, Color::BLACK)) ? 26 : 0;
+            if (pawnDefended(b, sq, Color::WHITE)) out -= 40;
+            mgB += mg_val[1] + mg_n[idx] + mob + out; egB += eg_val[1] + eg_n[idx] + mob + out;
+            if (std::abs(f - (wK % 8)) <= 2 && std::abs(r - (wK / 8)) <= 2) bAtt += 2;
+        }
+        Bitboard bi = b.pieces(PieceType::BISHOP, Color::BLACK);
+        while (bi) {
+            int sq = bi.pop(), f = sq % 8, r = sq / 8, idx = sq ^ 56; phase += 1;
+            int mob = attacks::bishop(Square(sq), occ).count() * 3 - (pawnDefended(b, sq, Color::WHITE) ? 40 : 0);
+            mgB += mg_val[2] + mg_b[idx] + mob; egB += eg_val[2] + eg_b[idx] + mob + 8;
+            if (std::abs(f - (wK % 8)) <= 3 && std::abs(r - (wK / 8)) <= 3) bAtt += 2;
+        }
+        Bitboard rk = b.pieces(PieceType::ROOK, Color::BLACK);
+        while (rk) {
+            int sq = rk.pop(), f = sq % 8, r = sq / 8, idx = sq ^ 56; phase += 2;
+            int fileBon = (bPF[f] == 0) ? ((wPF[f] == 0) ? 26 : 13) : 0;
+            int mob = attacks::rook(Square(sq), occ).count() * 2 + (r == 1 ? 30 : 0) + fileBon;
+            mgB += mg_val[3] + mg_r[idx] + mob; egB += eg_val[3] + eg_r[idx] + mob * 2;
+            if (std::abs(f - (wK % 8)) <= 1) bAtt += 3;
+        }
+        Bitboard q = b.pieces(PieceType::QUEEN, Color::BLACK);
+        while (q) {
+            int sq = q.pop(), f = sq % 8, r = sq / 8, idx = sq ^ 56; phase += 4;
+            int mob = attacks::queen(Square(sq), occ).count();
+            mgB += mg_val[4] + mg_q[idx] + mob; egB += eg_val[4] + eg_q[idx] + mob * 3;
+            if (std::abs(f - (wK % 8)) <= 3 && std::abs(r - (wK / 8)) <= 3) bAtt += 5;
+        }
+        int kf = bK % 8, kr = bK / 8, shield = 0, idx = bK ^ 56;
+        if (kr >= 6) for (int ff = std::max(0, kf - 1); ff <= std::min(7, kf + 1); ff++) if (bp.check((kr - 1) * 8 + ff)) shield += 15;
+        mgB += mg_k[idx] + shield; egB += eg_k[idx];
+    };
+
+    evalWhite(); evalBlack();
+    for (int f = 0; f < 8; f++) {
+        if (wPF[f] > 1) { mgW -= 15; egW -= 24; }
+        if (bPF[f] > 1) { mgB -= 15; egB -= 24; }
+    }
+    mgW += kingDanger[std::min(31, wAtt)] + (wB >= 2 ? 55 : 0);
+    mgB += kingDanger[std::min(31, bAtt)] + (bB >= 2 ? 55 : 0);
+    egW += (wB >= 2 ? 85 : 0); egB += (bB >= 2 ? 85 : 0);
+
+    int p = std::min(24, phase);
+    if (p <= 4) {
+        int matDiff = (mgW - mgB);
+        if (matDiff > 250) {
+            int bCorner = std::abs(3 - (bK % 8)) + std::abs(3 - (bK / 8));
+            int kDist = std::abs((wK % 8) - (bK % 8)) + std::abs((wK / 8) - (bK / 8));
+            egW += bCorner * 12 + (14 - kDist) * 6;
+        } else if (matDiff < -250) {
+            int wCorner = std::abs(3 - (wK % 8)) + std::abs(3 - (wK / 8));
+            int kDist = std::abs((wK % 8) - (bK % 8)) + std::abs((wK / 8) - (bK / 8));
+            egB += wCorner * 12 + (14 - kDist) * 6;
+        }
+    }
+
+    int score = ((mgW - mgB) * p + (egW - egB) * (24 - p)) / 24;
+    return ((b.sideToMove() == Color::WHITE) ? score : -score) + 25;
+}
+
+struct SearchWorker {
+    Move k1[64], k2[64], cm[64][64];
+    int hist[2][64][64], evalStack[64];
+    uint64_t nodes = 0;
+    SearchWorker() { std::memset(k1, 0, sizeof(k1)); std::memset(k2, 0, sizeof(k2)); std::memset(cm, 0, sizeof(cm)); std::memset(hist, 0, sizeof(hist)); }
+
+    int scoreMove(const Board& b, const Move& m, const Move& ttM, Move prev, int ply) {
+        if (m == ttM) return 200000;
+        if (b.isCapture(m)) {
+            int see = quickSEE(b, m), mvv = 10 * pieceVal(b.at(m.to()).type()) - pieceVal(b.at(m.from()).type());
+            return (see >= 0) ? (100000 + mvv) : (20000 + mvv);
+        }
+        if (m.typeOf() == Move::PROMOTION) return pieceVal(m.promotionType()) + 90000;
+        if (ply < 64 && m == k1[ply]) return 80000;
+        if (ply < 64 && m == k2[ply]) return 75000;
+        if (prev != Move::NO_MOVE && m == cm[prev.from().index()][prev.to().index()]) return 70000;
+        return hist[(b.sideToMove() == Color::WHITE) ? 0 : 1][m.from().index()][m.to().index()];
+    }
+
+    int qSearch(Board& b, int alpha, int beta) {
+        nodes++; if (isTimeUp(nodes)) return 0;
+        int pat = evaluate(b); if (pat >= beta) return beta; if (pat > alpha) alpha = pat;
+        Movelist moves; movegen::legalmoves<movegen::MoveGenType::CAPTURE>(moves, b);
+        std::sort(moves.begin(), moves.end(), [&](const Move& a, const Move& c) { return scoreMove(b, a, Move::NO_MOVE, Move::NO_MOVE, 64) > scoreMove(b, c, Move::NO_MOVE, Move::NO_MOVE, 64); });
+        for (const auto& m : moves) {
+            if (m.typeOf() != Move::PROMOTION && quickSEE(b, m) < -40) continue;
+            if (pat + pieceVal(b.at(m.to()).type()) + 130 < alpha && m.typeOf() != Move::PROMOTION) continue;
+            b.makeMove(m); int s = -qSearch(b, -beta, -alpha); b.unmakeMove(m);
+            if (stopSearch.load(std::memory_order_relaxed)) return 0;
+            if (s >= beta) return beta; if (s > alpha) alpha = s;
+        }
+        return alpha;
+    }
+
+    int ab(Board& b, int depth, int alpha, int beta, int ply, bool allowNull, Move prev, Move excluded) {
+        nodes++; if (isTimeUp(nodes)) return 0;
+        if (ply > 0 && b.isRepetition(1)) return -25;
+        bool inCheck = b.inCheck(); if (inCheck && ply < 32) depth++;
+        uint64_t h = b.hash(); size_t idx = h % tt.size(); TTEntry e = tt[idx]; Move ttM = Move::NO_MOVE;
+        bool isPV = (beta - alpha > 1);
+        if (excluded == Move::NO_MOVE && e.hash == h) {
+            ttM = e.bestMove;
+            if (e.depth >= depth && ply > 0 && !isPV) {
+                if (e.flag == TT_EXACT) return e.score;
+                if (e.flag == TT_ALPHA && e.score <= alpha) return alpha;
+                if (e.flag == TT_BETA && e.score >= beta) return beta;
+            }
+        }
+        if (depth <= 0) return qSearch(b, alpha, beta);
+        if (depth >= 4 && ttM == Move::NO_MOVE && excluded == Move::NO_MOVE) depth--;
+
+        int eval = evaluate(b); if (ply < 64) evalStack[ply] = eval;
+        bool imp = (!inCheck && ply >= 2 && ply < 64 && eval > evalStack[ply - 2]);
+
+        if (!inCheck && !isPV && excluded == Move::NO_MOVE && depth <= 2 && eval + 280 * depth <= alpha) {
+            int qs = qSearch(b, alpha, beta);
+            if (qs <= alpha) return qs;
+        }
+        if (!inCheck && !isPV && excluded == Move::NO_MOVE && ply > 0 && depth <= 5 && eval - (imp ? 80 : 115) * depth >= beta) return eval;
+        if (allowNull && !inCheck && !isPV && excluded == Move::NO_MOVE && depth >= 3 && ply > 0 && eval >= beta) {
+            int R = 3 + (depth >= 6 ? 1 : 0) + std::min(2, (eval - beta) / 200);
+            b.makeNullMove(); int s = -ab(b, depth - R, -beta, -beta + 1, ply + 1, false, Move::NO_MOVE, Move::NO_MOVE); b.unmakeNullMove();
+            if (stopSearch.load(std::memory_order_relaxed)) return 0; if (s >= beta) return beta;
+        }
+
+        if (!inCheck && !isPV && excluded == Move::NO_MOVE && depth >= 5 && std::abs(beta) < 90000) {
+            int rBeta = beta + 180;
+            Movelist caps; movegen::legalmoves<movegen::MoveGenType::CAPTURE>(caps, b);
+            for (const auto& cmv : caps) {
+                if (quickSEE(b, cmv) < rBeta - eval) continue;
+                b.makeMove(cmv);
+                int s = -ab(b, depth - 4, -rBeta, -rBeta + 1, ply + 1, false, cmv, Move::NO_MOVE);
+                b.unmakeMove(cmv);
+                if (stopSearch.load(std::memory_order_relaxed)) return 0;
+                if (s >= rBeta) return s;
+            }
+        }
+
+        Movelist moves; movegen::legalmoves(moves, b);
+        if (moves.empty()) return inCheck ? (-100000 + ply) : 0;
+        std::sort(moves.begin(), moves.end(), [&](const Move& a, const Move& c) { return scoreMove(b, a, ttM, prev, ply) > scoreMove(b, c, ttM, prev, ply); });
+
+        int origA = alpha, bestS = -999999, searched = 0; Move bestM = moves.at(0);
+        for (const auto& m : moves) {
+            if (m == excluded) continue;
+            bool cap = b.isCapture(m), promo = (m.typeOf() == Move::PROMOTION);
+            if (!inCheck && !isPV && !cap && !promo && ply > 0 && depth <= 4) {
+                if (searched >= (2 + depth * depth) / (imp ? 1 : 2) || eval + 110 * depth <= alpha) { searched++; continue; }
+            }
+            if (!inCheck && !isPV && cap && !promo && depth <= 3 && searched > 0 && quickSEE(b, m) < -75 * depth) { searched++; continue; }
+
+            int ext = 0;
+            if (ply > 0 && ply < 32 && depth >= 7 && m == ttM && excluded == Move::NO_MOVE && e.hash == h && e.depth >= depth - 3 && e.flag != TT_ALPHA) {
+                int sBeta = e.score - 2 * depth;
+                int sVal = ab(b, depth / 2, sBeta - 1, sBeta, ply, false, prev, m);
+                if (sVal < sBeta) ext = 1;
+            }
+
+            b.makeMove(m); int s;
+            if (searched == 0) s = -ab(b, depth - 1 + ext, -beta, -alpha, ply + 1, true, m, Move::NO_MOVE);
+            else {
+                int r = 0;
+                if (searched >= 2 && depth >= 2 && !inCheck && !cap && !promo) {
+                    int hScore = hist[(b.sideToMove() == Color::WHITE) ? 0 : 1][m.from().index()][m.to().index()];
+                    r = lmrTable[std::min(63, depth)][std::min(63, searched)] + (!imp ? 1 : 0) - (isPV ? 1 : 0) - (hScore / 8000);
+                    r = std::min(depth - 2, std::max(0, r));
+                }
+                s = -ab(b, depth - 1 - r, -alpha - 1, -alpha, ply + 1, true, m, Move::NO_MOVE);
+                if (s > alpha && r > 0) s = -ab(b, depth - 1, -alpha - 1, -alpha, ply + 1, true, m, Move::NO_MOVE);
+                if (s > alpha && s < beta) s = -ab(b, depth - 1, -beta, -alpha, ply + 1, true, m, Move::NO_MOVE);
+            }
+            b.unmakeMove(m); searched++;
+            if (stopSearch.load(std::memory_order_relaxed)) return 0;
+            if (s > bestS) { bestS = s; bestM = m; }
+            if (s > alpha) {
+                alpha = s;
+                if (!cap) { int& hh = hist[(b.sideToMove() == Color::WHITE) ? 0 : 1][m.from().index()][m.to().index()]; hh = std::min(30000, hh + depth * depth); }
+            }
+            if (alpha >= beta) {
+                if (!cap && ply < 64) { k2[ply] = k1[ply]; k1[ply] = m; if (prev != Move::NO_MOVE) cm[prev.from().index()][prev.to().index()] = m; }
+                break;
+            }
+        }
+        if (excluded == Move::NO_MOVE) tt[idx] = TTEntry{h, depth, bestS, (bestS <= origA) ? TT_ALPHA : ((bestS >= beta) ? TT_BETA : TT_EXACT), bestM};
+        return bestS;
+    }
+
+    Move run(Board b, int tid) {
+        Movelist moves; movegen::legalmoves(moves, b); Move bestM = moves.at(0); int prevS = 0;
+        for (int d = 1 + (tid % 2); d <= 60; d++) {
+            int delta = 28, alpha = (d >= 5) ? prevS - delta : -999999, beta = (d >= 5) ? prevS + delta : 999999;
+            int s = ab(b, d, alpha, beta, 0, true, Move::NO_MOVE, Move::NO_MOVE);
+            while (!stopSearch.load(std::memory_order_relaxed) && (s <= alpha || s >= beta)) {
+                delta *= 2; alpha = (delta > 1000) ? -999999 : std::max(-999999, s - delta); beta = (delta > 1000) ? 999999 : std::min(999999, s + delta);
+                s = ab(b, d, alpha, beta, 0, true, Move::NO_MOVE, Move::NO_MOVE);
+            }
+            if (stopSearch.load(std::memory_order_relaxed) && d > 1) break;
+            prevS = s; TTEntry re = tt[b.hash() % tt.size()];
+            if (re.hash == b.hash() && re.bestMove != Move::NO_MOVE) bestM = re.bestMove;
+            if (tid == 0) std::cout << "info depth " << d << " score cp " << s << " nodes " << nodes << "\n" << std::flush;
+            if (s > 90000 || s < -90000) break;
+        }
+        return bestM;
+    }
+};
+
+Move searchBestMove(Board& b, int timeMs) {
+    Move bm = getBookMove(b);
+    if (bm != Move::NO_MOVE) { std::cout << "info string book move\n" << std::flush; return bm; }
+    startTime = std::chrono::steady_clock::now(); allocatedTimeMs = timeMs; stopSearch.store(false, std::memory_order_relaxed);
+    std::vector<std::thread> workers;
+    for (int t = 1; t < numThreads; t++) workers.emplace_back([b, t]() { SearchWorker h; h.run(b, t); });
+    SearchWorker mw; Move best = mw.run(b, 0);
+    stopSearch.store(true, std::memory_order_relaxed);
+    for (auto& w : workers) if (w.joinable()) w.join();
+    return best;
+}
+
+int main() {
+    for (int d = 1; d < 64; d++) for (int m = 1; m < 64; m++) lmrTable[d][m] = static_cast<int>(0.75 + std::log(d) * std::log(m) / 2.25);
+    resizeTT(128); Board b; std::string line;
+    while (std::getline(std::cin, line)) {
+        if (line == "uci") {
+            std::cout << "id name MobileTourneyEngine v21 Turbo-Speed\nid author You\noption name Hash type spin default 128 min 1 max 4096\noption name Threads type spin default 2 min 1 max 64\noption name OwnBook type check default true\nuciok\n" << std::flush;
+        } else if (line == "isready") { std::cout << "readyok\n" << std::flush; }
+        else if (line.rfind("setoption", 0) == 0) {
+            size_t vp = line.find("value ");
+            if (vp != std::string::npos) {
+                std::string vs = line.substr(vp + 6);
+                if (line.find("name Hash") != std::string::npos) resizeTT(std::stoi(vs));
+                else if (line.find("name Threads") != std::string::npos) numThreads = std::max(1, std::min(64, std::stoi(vs)));
+                else if (line.find("name OwnBook") != std::string::npos) useOwnBook = (vs.find("true") != std::string::npos);
+            }
+        } else if (line == "ucinewgame") { b = Board(); gameHistory.clear(); resizeTT(hashSizeMB); }
+        else if (line.rfind("position", 0) == 0) {
+            gameHistory.clear();
+            if (line.find("startpos") != std::string::npos) b = Board();
+            else if (line.find("fen ") != std::string::npos) {
+                size_t fp = line.find("fen ") + 4, mp = line.find(" moves ");
+                b.setFen((mp == std::string::npos) ? line.substr(fp) : line.substr(fp, mp - fp));
+            }
+            size_t mp = line.find("moves ");
+            if (mp != std::string::npos) {
+                std::stringstream ss(line.substr(mp + 6)); std::string tok;
+                while (ss >> tok) { b.makeMove(uci::uciToMove(b, tok)); gameHistory.push_back(tok); }
+            }
+        } else if (line.rfind("go", 0) == 0) {
+            int ttMs = 1000, wt = -1, bt = -1, wi = 0, bi = 0, mt = -1;
+            std::stringstream ss(line); std::string tok;
+            while (ss >> tok) {
+                if (tok == "wtime") ss >> wt; else if (tok == "btime") ss >> bt;
+                else if (tok == "winc") ss >> wi; else if (tok == "binc") ss >> bi; else if (tok == "movetime") ss >> mt;
+            }
+            if (mt != -1) ttMs = std::max(15, mt - 120);
+            else if (b.sideToMove() == Color::WHITE && wt != -1) ttMs = (wt < 10000) ? ((wt / 35) + (wi / 2)) : ((wt / 22) + (wi * 3 / 4));
+            else if (b.sideToMove() == Color::BLACK && bt != -1) ttMs = (bt < 10000) ? ((bt / 35) + (bi / 2)) : ((bt / 22) + (bi * 3 / 4));
+            ttMs = std::max(25, std::min(30000, ttMs));
+            Move res = searchBestMove(b, ttMs);
+            std::cout << "bestmove " << uci::moveToUci(res) << "\n" << std::flush;
+        } else if (line == "stop") stopSearch.store(true, std::memory_order_relaxed);
+        else if (line == "quit") break;
+    }
+    return 0;
+}
