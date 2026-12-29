@@ -1,0 +1,15 @@
+name: Build Windows EXE
+on: [push, workflow_dispatch]
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Compile AVX2 & Generic EXEs
+        run: |
+          g++ -O3 -std=c++20 -mavx2 -mpopcnt -pthread -static *.cpp -o MobileTourneyEngine_v21_avx2.exe
+          g++ -O3 -std=c++20 -mpopcnt -pthread -static *.cpp -o MobileTourneyEngine_v21_popcnt.exe
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-binaries
+          path: "*.exe"
